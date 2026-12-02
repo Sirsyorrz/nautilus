@@ -46,6 +46,16 @@
   background: none;
 }
 
+.sidebar-usage levelbar block {
+  min-height: 4px;
+}
+.sidebar-usage levelbar block.disk-warning {
+  background-color: var(--warning-bg-color);
+}
+.sidebar-usage levelbar block.disk-critical {
+  background-color: var(--error-bg-color);
+}
+
 /* Path bar */
 
 .nautilus-pathbar {

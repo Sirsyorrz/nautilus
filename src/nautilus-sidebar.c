@@ -627,6 +627,13 @@ add_place (NautilusSidebar           *sidebar,
                       G_CALLBACK (on_row_dragged), row);
     gtk_widget_add_controller (row, GTK_EVENT_CONTROLLER (gesture));
 
+    /* Only local filesystems: statfs on network mounts can block or be meaningless. */
+    if (section_type == NAUTILUS_SIDEBAR_SECTION_MOUNTS &&
+        uri != NULL && g_str_has_prefix (uri, "file:"))
+    {
+        nautilus_sidebar_row_show_usage (NAUTILUS_SIDEBAR_ROW (row));
+    }
+
     gtk_list_box_insert (GTK_LIST_BOX (sidebar->list_box), GTK_WIDGET (row), -1);
 
     return row;
@@ -984,6 +991,16 @@ update_places (NautilusSidebar *sidebar)
         }
     }
 #endif
+
+    /* BUILT_IN sorts before the mount place types, keeping this first in the section. */
+    g_autofree char *os_name = g_get_os_info (G_OS_INFO_KEY_NAME);
+    start_icon = g_themed_icon_new_with_default_fallbacks ("drive-harddisk-system-symbolic");
+    add_place (sidebar, NAUTILUS_SIDEBAR_ROW_BUILT_IN,
+               NAUTILUS_SIDEBAR_SECTION_MOUNTS,
+               os_name != NULL ? os_name : _("Operating System"), start_icon, NULL, "file:///",
+               NULL, NULL, NULL, NULL, 0,
+               _("Open the contents of the file system"));
+    g_object_unref (start_icon);
 
     /* go through all connected drives */
     drives = g_volume_monitor_get_connected_drives (sidebar->volume_monitor);

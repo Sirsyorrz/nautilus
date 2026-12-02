@@ -43,7 +43,14 @@ struct _NautilusSidebarRow
     NautilusSidebar *sidebar;
     GtkWidget *revealer;
     GtkWidget *busy_spinner;
+    GtkWidget *usage_box;
+    GtkWidget *usage_bar;
+    GtkWidget *usage_label;
+    GCancellable *usage_cancellable;
+    guint usage_timeout_id;
 };
+
+#define USAGE_REFRESH_SECONDS 30
 
 G_DEFINE_FINAL_TYPE (NautilusSidebarRow, nautilus_sidebar_row, GTK_TYPE_LIST_BOX_ROW)
 
@@ -557,9 +564,105 @@ nautilus_sidebar_row_set_end_icon (NautilusSidebarRow *self,
 }
 
 static void
+on_usage_queried (GObject      *source,
+                  GAsyncResult *result,
+                  gpointer      user_data)
+{
+    g_autoptr (GError) error = NULL;
+    g_autoptr (GFileInfo) info = g_file_query_filesystem_info_finish (G_FILE (source), result, &error);
+
+    /* The row may already be disposed; it cancels on dispose, so only touch it on success. */
+    if (info == NULL)
+    {
+        return;
+    }
+
+    NautilusSidebarRow *self = NAUTILUS_SIDEBAR_ROW (user_data);
+    guint64 size = g_file_info_get_attribute_uint64 (info, G_FILE_ATTRIBUTE_FILESYSTEM_SIZE);
+    guint64 free_space = g_file_info_get_attribute_uint64 (info, G_FILE_ATTRIBUTE_FILESYSTEM_FREE);
+
+    if (size == 0 || free_space > size)
+    {
+        gtk_widget_set_visible (self->usage_box, FALSE);
+        return;
+    }
+
+    guint64 used = size - free_space;
+    g_autofree char *used_str = g_format_size (used);
+    g_autofree char *size_str = g_format_size (size);
+    g_autofree char *free_str = g_format_size (free_space);
+    /* Translators: disk usage in the sidebar, e.g. "1.6 TB / 2.0 TB" */
+    g_autofree char *text = g_strdup_printf (_("%s / %s"), used_str, size_str);
+    /* Translators: %s is a size, e.g. "290.4 GB free" */
+    g_autofree char *tooltip = g_strdup_printf (_("%s free"), free_str);
+
+    gtk_level_bar_set_value (GTK_LEVEL_BAR (self->usage_bar), (double) used / (double) size);
+    gtk_label_set_text (GTK_LABEL (self->usage_label), text);
+    gtk_widget_set_tooltip_text (self->usage_box, tooltip);
+    gtk_widget_set_visible (self->usage_box, TRUE);
+}
+
+static void
+refresh_usage (NautilusSidebarRow *self)
+{
+    if (self->usage_cancellable == NULL || self->uri == NULL)
+    {
+        return;
+    }
+
+    g_cancellable_cancel (self->usage_cancellable);
+    g_set_object (&self->usage_cancellable, g_cancellable_new ());
+
+    g_autoptr (GFile) location = g_file_new_for_uri (self->uri);
+    g_file_query_filesystem_info_async (location,
+                                        G_FILE_ATTRIBUTE_FILESYSTEM_SIZE ","
+                                        G_FILE_ATTRIBUTE_FILESYSTEM_FREE,
+                                        G_PRIORITY_LOW,
+                                        self->usage_cancellable,
+                                        on_usage_queried,
+                                        self);
+}
+
+static gboolean
+on_usage_timeout (gpointer user_data)
+{
+    refresh_usage (NAUTILUS_SIDEBAR_ROW (user_data));
+
+    return G_SOURCE_CONTINUE;
+}
+
+void
+nautilus_sidebar_row_show_usage (NautilusSidebarRow *self)
+{
+    g_return_if_fail (NAUTILUS_IS_SIDEBAR_ROW (self));
+
+    if (self->usage_cancellable != NULL)
+    {
+        return;
+    }
+
+    GtkLevelBar *bar = GTK_LEVEL_BAR (self->usage_bar);
+    gtk_level_bar_remove_offset_value (bar, GTK_LEVEL_BAR_OFFSET_LOW);
+    gtk_level_bar_remove_offset_value (bar, GTK_LEVEL_BAR_OFFSET_HIGH);
+    gtk_level_bar_remove_offset_value (bar, GTK_LEVEL_BAR_OFFSET_FULL);
+    gtk_level_bar_add_offset_value (bar, "disk-ok", 0.90);
+    gtk_level_bar_add_offset_value (bar, "disk-warning", 0.95);
+    gtk_level_bar_add_offset_value (bar, "disk-critical", 1.0);
+
+    self->usage_cancellable = g_cancellable_new ();
+    self->usage_timeout_id = g_timeout_add_seconds (USAGE_REFRESH_SECONDS, on_usage_timeout, self);
+    g_signal_connect (self, "map", G_CALLBACK (refresh_usage), NULL);
+    refresh_usage (self);
+}
+
+static void
 nautilus_sidebar_row_dispose (GObject *object)
 {
     NautilusSidebarRow *self = NAUTILUS_SIDEBAR_ROW (object);
+
+    g_clear_handle_id (&self->usage_timeout_id, g_source_remove);
+    g_cancellable_cancel (self->usage_cancellable);
+    g_clear_object (&self->usage_cancellable);
 
     gtk_list_box_row_set_child (GTK_LIST_BOX_ROW (self), NULL);
     gtk_widget_dispose_template (GTK_WIDGET (self), NAUTILUS_TYPE_SIDEBAR_ROW);
@@ -772,6 +875,9 @@ nautilus_sidebar_row_class_init (NautilusSidebarRowClass *klass)
     gtk_widget_class_bind_template_child (widget_class, NautilusSidebarRow, eject_button);
     gtk_widget_class_bind_template_child (widget_class, NautilusSidebarRow, revealer);
     gtk_widget_class_bind_template_child (widget_class, NautilusSidebarRow, busy_spinner);
+    gtk_widget_class_bind_template_child (widget_class, NautilusSidebarRow, usage_box);
+    gtk_widget_class_bind_template_child (widget_class, NautilusSidebarRow, usage_bar);
+    gtk_widget_class_bind_template_child (widget_class, NautilusSidebarRow, usage_label);
 
     gtk_widget_class_bind_template_callback (widget_class, on_child_revealed);
     gtk_widget_class_set_css_name (widget_class, "row");

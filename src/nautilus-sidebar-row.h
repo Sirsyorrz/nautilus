@@ -32,5 +32,6 @@ void           nautilus_sidebar_row_set_end_icon     (NautilusSidebarRow *self,
                                                  GIcon         *icon);
 void           nautilus_sidebar_row_set_busy         (NautilusSidebarRow *row,
                                                  gboolean       is_busy);
+void           nautilus_sidebar_row_show_usage       (NautilusSidebarRow *self);
 
 G_END_DECLS
