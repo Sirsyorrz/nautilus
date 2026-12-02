@@ -6,9 +6,9 @@
 
 pkgname=nautilus-sirs
 _pkgname=nautilus
-pkgver=51.1
+pkgver=51.2
 pkgrel=1
-pkgdesc="GNOME Files with per-folder views and sidebar separators"
+pkgdesc="GNOME Files with per-folder views, sidebar separators and disk usage"
 url="https://github.com/Sirsyorrz/nautilus"
 arch=(x86_64)
 license=(GPL-3.0-or-later)
