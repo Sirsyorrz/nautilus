@@ -993,11 +993,10 @@ update_places (NautilusSidebar *sidebar)
 #endif
 
     /* BUILT_IN sorts before the mount place types, keeping this first in the section. */
-    g_autofree char *os_name = g_get_os_info (G_OS_INFO_KEY_NAME);
     start_icon = g_themed_icon_new_with_default_fallbacks ("drive-harddisk-system-symbolic");
     add_place (sidebar, NAUTILUS_SIDEBAR_ROW_BUILT_IN,
                NAUTILUS_SIDEBAR_SECTION_MOUNTS,
-               os_name != NULL ? os_name : _("Operating System"), start_icon, NULL, "file:///",
+               _("Root"), start_icon, NULL, "file:///",
                NULL, NULL, NULL, NULL, 0,
                _("Open the contents of the file system"));
     g_object_unref (start_icon);
